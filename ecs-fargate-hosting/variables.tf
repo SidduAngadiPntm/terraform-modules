@@ -152,7 +152,7 @@ variable "environment" {
 variable "log_retention_days" {
   description = "CloudWatch Logs retention in days."
   type        = number
-  default     = 2
+  default     = 0
 }
 
 variable "tags" {
