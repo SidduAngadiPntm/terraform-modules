@@ -40,13 +40,38 @@ variable "vpc_id" {
 }
 
 variable "alb_security_group_id" {
-  description = "Optional ALB security group allowed to reach the container port; if null, VPC CIDRs are allowed."
+  description = "ALB security group allowed to reach the container port; required when alb is set. Otherwise, VPC CIDRs are allowed if null."
   type        = string
   default     = null
 
   validation {
     condition     = var.alb_security_group_id == null ? true : trimspace(var.alb_security_group_id) != ""
     error_message = "alb_security_group_id must be null or a non-empty security group ID."
+  }
+}
+
+variable "alb" {
+  description = "Optional host-based routing through an existing ALB listener. The priority must be unique on that listener."
+  type = object({
+    listener_arn      = string
+    host_header       = string
+    priority          = number
+    health_check_path = optional(string, "/")
+  })
+  default = null
+
+  validation {
+    condition = var.alb == null ? true : (
+      trimspace(var.alb.listener_arn) != "" &&
+      length(var.alb.host_header) > 0 &&
+      length(var.alb.host_header) <= 128 &&
+      can(regex("^[A-Za-z0-9*?.-]+$", var.alb.host_header)) &&
+      var.alb.priority >= 1 && var.alb.priority <= 50000 &&
+      floor(var.alb.priority) == var.alb.priority &&
+      startswith(var.alb.health_check_path, "/") &&
+      length(var.alb.health_check_path) <= 1024
+    )
+    error_message = "Provide a listener ARN, a valid host header, an integer priority from 1 to 50000, and a health check path beginning with /."
   }
 }
 
@@ -76,6 +101,28 @@ variable "desired_count" {
   validation {
     condition     = var.desired_count >= 0 && floor(var.desired_count) == var.desired_count
     error_message = "desired_count must be a non-negative integer."
+  }
+}
+
+variable "deployment_minimum_healthy_percent" {
+  description = "Minimum percentage of desired tasks that must remain healthy during a rolling deployment."
+  type        = number
+  default     = 100
+
+  validation {
+    condition     = var.deployment_minimum_healthy_percent >= 0 && var.deployment_minimum_healthy_percent <= 100 && floor(var.deployment_minimum_healthy_percent) == var.deployment_minimum_healthy_percent
+    error_message = "deployment_minimum_healthy_percent must be an integer between 0 and 100."
+  }
+}
+
+variable "deployment_maximum_percent" {
+  description = "Maximum percentage of desired tasks allowed to run or start during a rolling deployment."
+  type        = number
+  default     = 200
+
+  validation {
+    condition     = var.deployment_maximum_percent >= 100 && floor(var.deployment_maximum_percent) == var.deployment_maximum_percent
+    error_message = "deployment_maximum_percent must be an integer of at least 100."
   }
 }
 

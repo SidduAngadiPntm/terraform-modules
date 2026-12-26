@@ -17,8 +17,25 @@ module "app" {
   subnet_ids            = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1"]
   alb_security_group_id = "sg-0123456789abcdef0"
   container_port        = 8080
+  alb = {
+    listener_arn      = "arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/example/0123456789abcdef/0123456789abcdef"
+    host_header       = "app.example.com"
+    priority          = 100
+    health_check_path = "/health"
+  }
 }
 ```
+
+For ALB routing, provide the existing listener ARN, the ALB security group
+ID, a host header, and a priority unique to that listener. The module creates
+an HTTP IP target group and a listener rule, and ECS registers task IPs
+automatically. `health_check_path` defaults to `/`; it must return HTTP 200
+when the ALB health checker sends a request using the target's private IP
+address as the Host header. Configure DNS and the HTTPS listener certificate
+separately. The existing ALB must allow outbound traffic to the container
+port, and its VPC must have network connectivity to the tasks. If `alb` is
+omitted, no target group or listener rule is created. The
+`target_group_arn` and `listener_rule_arn` outputs are null in that case.
 
 To discover subnets instead, omit `subnet_ids` or set it to `null`. The module
 selects subnets in `vpc_id` with the exact tag
@@ -42,7 +59,8 @@ provider identity needs `ec2:DescribeVpcs`, `ec2:DescribeVpcAttribute`, and
 `ec2:DescribeRouteTables` permissions.
 
 This module does not create a load balancer, networking, an ECR repository, or
-an ECS cluster. Supplied subnets must belong to `vpc_id`. The log group
+an ECS cluster. It adds a rule to the existing listener, not a new listener.
+Supplied subnets must belong to `vpc_id`. The log group
 `/ecs/<service_name>` must not already be managed elsewhere.
 
 Use `task_role_arn` for application AWS permissions. The execution role is
@@ -53,3 +71,18 @@ deployment separately to pick up the new image.
 
 The default task size is 256 CPU units and 512 MiB of memory. When overriding
 these settings, use a valid [Fargate CPU and memory combination](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html#task_size).
+
+## Rolling deployments
+
+The ECS deployment controller replaces tasks using rolling updates.
+`deployment_minimum_healthy_percent` defaults to 100 and
+`deployment_maximum_percent` defaults to 200, matching the ECS service
+defaults. Override them to control how many tasks can be stopped or started
+during an update. ECS rounds the minimum up and the maximum down, so the
+settings must allow at least one task to start or stop for the configured
+`desired_count`. The check is skipped when `desired_count` is zero.
+
+The defaults can require capacity for twice the desired task count during an
+update. When an ALB is configured, new tasks must pass its target group health
+check before ECS counts them as healthy. Automatic rollback is not enabled by
+this module.

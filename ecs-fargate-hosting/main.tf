@@ -82,6 +82,51 @@ resource "aws_iam_role_policy_attachment" "execution" {
 
 data "aws_partition" "current" {}
 
+resource "aws_lb_target_group" "service" {
+  count = var.alb == null ? 0 : 1
+
+  name_prefix = "ecs-"
+  port        = var.container_port
+  protocol    = "HTTP"
+  target_type = "ip"
+  vpc_id      = var.vpc_id
+  tags        = var.tags
+
+  health_check {
+    path = var.alb.health_check_path
+  }
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "aws_lb_listener_rule" "service" {
+  count = var.alb == null ? 0 : 1
+
+  listener_arn = var.alb.listener_arn
+  priority     = var.alb.priority
+  tags         = var.tags
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.service[0].arn
+  }
+
+  condition {
+    host_header {
+      values = [var.alb.host_header]
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = var.alb_security_group_id != null
+      error_message = "alb_security_group_id is required when ALB routing is enabled."
+    }
+  }
+}
+
 resource "aws_ecs_task_definition" "service" {
   family                   = var.service_name
   requires_compatibilities = ["FARGATE"]
@@ -116,12 +161,18 @@ resource "aws_ecs_task_definition" "service" {
 }
 
 resource "aws_ecs_service" "service" {
-  name            = var.service_name
-  cluster         = var.cluster_arn
-  task_definition = aws_ecs_task_definition.service.arn
-  desired_count   = var.desired_count
-  launch_type     = "FARGATE"
-  tags            = var.tags
+  name                               = var.service_name
+  cluster                            = var.cluster_arn
+  task_definition                    = aws_ecs_task_definition.service.arn
+  desired_count                      = var.desired_count
+  launch_type                        = "FARGATE"
+  deployment_minimum_healthy_percent = var.deployment_minimum_healthy_percent
+  deployment_maximum_percent         = var.deployment_maximum_percent
+  tags                               = var.tags
+
+  deployment_controller {
+    type = "ECS"
+  }
 
   network_configuration {
     subnets          = var.subnet_ids == null ? sort(data.aws_subnets.private[0].ids) : var.subnet_ids
@@ -129,5 +180,25 @@ resource "aws_ecs_service" "service" {
     assign_public_ip = var.assign_public_ip
   }
 
-  depends_on = [aws_iam_role_policy_attachment.execution]
+  dynamic "load_balancer" {
+    for_each = aws_lb_target_group.service
+
+    content {
+      target_group_arn = load_balancer.value.arn
+      container_name   = var.service_name
+      container_port   = var.container_port
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition = var.desired_count == 0 || (
+        floor(var.desired_count * var.deployment_maximum_percent / 100) >= var.desired_count + 1 ||
+        ceil(var.desired_count * var.deployment_minimum_healthy_percent / 100) <= var.desired_count - 1
+      )
+      error_message = "The rolling deployment settings must allow ECS to start or stop at least one task for the configured desired_count."
+    }
+  }
+
+  depends_on = [aws_iam_role_policy_attachment.execution, aws_lb_listener_rule.service]
 }
