@@ -1,0 +1,133 @@
+data "aws_region" "current" {}
+
+data "aws_vpc" "service" {
+  id = var.vpc_id
+}
+
+data "aws_subnets" "private" {
+  count = var.subnet_ids == null ? 1 : 0
+
+  filter {
+    name   = "vpc-id"
+    values = [var.vpc_id]
+  }
+
+  tags = {
+    type = "private"
+  }
+
+  lifecycle {
+    postcondition {
+      condition     = length(self.ids) > 0 && length(self.ids) <= 16
+      error_message = "Private subnet discovery must return between 1 and 16 subnets."
+    }
+  }
+}
+
+resource "aws_security_group" "service" {
+  name_prefix = "${var.service_name}-"
+  description = "Fargate service security group"
+  vpc_id      = var.vpc_id
+  tags        = var.tags
+
+  ingress {
+    from_port       = var.container_port
+    to_port         = var.container_port
+    protocol        = "tcp"
+    security_groups = var.alb_security_group_id == null ? [] : [var.alb_security_group_id]
+    cidr_blocks = var.alb_security_group_id == null ? [
+      for association in data.aws_vpc.service.cidr_block_associations : association.cidr_block
+      if association.state == "associated"
+    ] : []
+    ipv6_cidr_blocks = var.alb_security_group_id == null ? [
+      for association in data.aws_vpc.service.ipv6_cidr_block_associations : association.ipv6_cidr_block
+      if association.state == "associated"
+    ] : []
+  }
+
+  egress {
+    from_port        = 0
+    to_port          = 0
+    protocol         = "-1"
+    cidr_blocks      = ["10.0.0.0/8"]
+    ipv6_cidr_blocks = ["::/0"]
+  }
+}
+
+resource "aws_cloudwatch_log_group" "service" {
+  name              = "/ecs/${var.service_name}"
+  retention_in_days = var.log_retention_days
+  tags              = var.tags
+}
+
+resource "aws_iam_role" "execution" {
+  name_prefix = "ecs-execution-"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Principal = {
+        Service = "ecs-tasks.amazonaws.com"
+      }
+      Action = "sts:AssumeRole"
+    }]
+  })
+  tags = var.tags
+}
+
+resource "aws_iam_role_policy_attachment" "execution" {
+  role       = aws_iam_role.execution.name
+  policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+}
+
+data "aws_partition" "current" {}
+
+resource "aws_ecs_task_definition" "service" {
+  family                   = var.service_name
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = var.cpu
+  memory                   = var.memory
+  execution_role_arn       = aws_iam_role.execution.arn
+  task_role_arn            = var.task_role_arn
+  tags                     = var.tags
+
+  container_definitions = jsonencode([{
+    name      = var.service_name
+    image     = var.image_uri
+    essential = true
+    portMappings = [{
+      containerPort = var.container_port
+      protocol      = "tcp"
+    }]
+    environment = [for name, value in var.environment : {
+      name  = name
+      value = value
+    }]
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        awslogs-group         = aws_cloudwatch_log_group.service.name
+        awslogs-region        = data.aws_region.current.name
+        awslogs-stream-prefix = "ecs"
+      }
+    }
+  }])
+}
+
+resource "aws_ecs_service" "service" {
+  name            = var.service_name
+  cluster         = var.cluster_arn
+  task_definition = aws_ecs_task_definition.service.arn
+  desired_count   = var.desired_count
+  launch_type     = "FARGATE"
+  tags            = var.tags
+
+  network_configuration {
+    subnets          = var.subnet_ids == null ? sort(data.aws_subnets.private[0].ids) : var.subnet_ids
+    security_groups  = [aws_security_group.service.id]
+    assign_public_ip = var.assign_public_ip
+  }
+
+  depends_on = [aws_iam_role_policy_attachment.execution]
+}
