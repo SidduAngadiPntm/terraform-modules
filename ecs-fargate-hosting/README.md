@@ -54,9 +54,10 @@ allow the execution role to pull the image.
 The task security group permits inbound TCP on `container_port` from
 `alb_security_group_id` when supplied. Otherwise it permits that port from all
 associated IPv4 and IPv6 CIDR blocks of the VPC. Outbound traffic is allowed
-to any destination for image pulls, logging, and application traffic. The
-provider identity needs `ec2:DescribeVpcs`, `ec2:DescribeVpcAttribute`, and
-`ec2:DescribeRouteTables` permissions.
+to `10.0.0.0/8` over IPv4, to the regional S3 managed prefix list over HTTPS,
+and to `::/0` over IPv6. Routes and endpoint policies must also permit that
+traffic. The provider identity needs `ec2:DescribeVpcs` and
+`ec2:DescribePrefixLists` permissions.
 
 This module does not create a load balancer, networking, an ECR repository, or
 an ECS cluster. It adds a rule to the existing listener, not a new listener.

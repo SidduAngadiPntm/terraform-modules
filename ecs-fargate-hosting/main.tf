@@ -1,5 +1,9 @@
 data "aws_region" "current" {}
 
+data "aws_prefix_list" "s3" {
+  name = "com.amazonaws.${data.aws_region.current.region}.s3"
+}
+
 data "aws_vpc" "service" {
   id = var.vpc_id
 }
@@ -51,6 +55,13 @@ resource "aws_security_group" "service" {
     protocol         = "-1"
     cidr_blocks      = ["10.0.0.0/8"]
     ipv6_cidr_blocks = ["::/0"]
+  }
+
+  egress {
+    from_port       = 443
+    to_port         = 443
+    protocol        = "tcp"
+    prefix_list_ids = [data.aws_prefix_list.s3.id]
   }
 }
 
