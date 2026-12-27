@@ -63,6 +63,13 @@ resource "aws_security_group" "service" {
     protocol        = "tcp"
     prefix_list_ids = [data.aws_prefix_list.s3.id]
   }
+
+  lifecycle {
+    precondition {
+      condition     = var.route53_zone_id == null || var.alb != null
+      error_message = "alb is required when route53_zone_id is set."
+    }
+  }
 }
 
 resource "aws_cloudwatch_log_group" "service" {
@@ -135,6 +142,29 @@ resource "aws_lb_listener_rule" "service" {
       condition     = var.alb_security_group_id != null
       error_message = "alb_security_group_id is required when ALB routing is enabled."
     }
+  }
+}
+
+data "aws_lb_listener" "dns" {
+  count = var.route53_zone_id != null && var.alb != null ? 1 : 0
+  arn   = var.alb.listener_arn
+}
+
+data "aws_lb" "dns" {
+  count = var.route53_zone_id != null && var.alb != null ? 1 : 0
+  arn   = data.aws_lb_listener.dns[0].load_balancer_arn
+}
+
+resource "aws_route53_record" "service" {
+  count   = var.route53_zone_id != null && var.alb != null ? 1 : 0
+  zone_id = var.route53_zone_id
+  name    = var.alb.host_header
+  type    = "A"
+
+  alias {
+    name                   = data.aws_lb.dns[0].dns_name
+    zone_id                = data.aws_lb.dns[0].zone_id
+    evaluate_target_health = true
   }
 }
 

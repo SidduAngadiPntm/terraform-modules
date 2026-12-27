@@ -75,6 +75,17 @@ variable "alb" {
   }
 }
 
+variable "route53_zone_id" {
+  description = "Optional Route 53 hosted zone ID for an alias to the ALB host header."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.route53_zone_id == null ? true : trimspace(var.route53_zone_id) != ""
+    error_message = "route53_zone_id must be null or a non-empty hosted zone ID."
+  }
+}
+
 variable "assign_public_ip" {
   description = "Assign public IP addresses to tasks in public subnets."
   type        = bool
