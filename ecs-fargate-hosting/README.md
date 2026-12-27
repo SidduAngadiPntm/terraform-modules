@@ -37,6 +37,12 @@ port, and its VPC must have network connectivity to the tasks. If `alb` is
 omitted, no target group or listener rule is created. The
 `target_group_arn` and `listener_rule_arn` outputs are null in that case.
 
+Set `route53_zone_id` to manage an A alias for `alb.host_header` pointing to
+the listener's load balancer. Leave it null to leave DNS unmanaged. The zone
+must contain the hostname and the HTTPS listener certificate must cover it.
+The Terraform identity needs Route 53 record write access and permission to
+describe the listener and load balancer.
+
 To discover subnets instead, omit `subnet_ids` or set it to `null`. The module
 selects subnets in `vpc_id` with the exact tag
 `type = private`. Discovery fails if no subnets match or more than 16 match
