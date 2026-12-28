@@ -160,6 +160,24 @@ variable "environment" {
   default     = {}
 }
 
+variable "secrets" {
+  description = "ECS secret references keyed by environment variable name; values contain Secrets Manager ARNs, not secret values."
+  type = map(object({
+    value_from = string
+    secret_arn = string
+  }))
+  default = {}
+
+  validation {
+    condition = alltrue([
+      for secret in values(var.secrets) :
+      trimspace(secret.secret_arn) != "" &&
+      (secret.value_from == secret.secret_arn || startswith(secret.value_from, "${secret.secret_arn}:"))
+    ])
+    error_message = "Each secret must supply a non-empty Secrets Manager ARN and a value_from derived from that ARN."
+  }
+}
+
 variable "log_retention_days" {
   description = "CloudWatch Logs retention in days."
   type        = number

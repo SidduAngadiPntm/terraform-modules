@@ -98,6 +98,19 @@ resource "aws_iam_role_policy_attachment" "execution" {
   policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
+resource "aws_iam_role_policy" "execution_secrets" {
+  count = length(var.secrets) > 0 ? 1 : 0
+  role  = aws_iam_role.execution.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["secretsmanager:GetSecretValue"]
+      Resource = distinct([for secret in values(var.secrets) : secret.secret_arn])
+    }]
+  })
+}
+
 data "aws_partition" "current" {}
 
 resource "aws_lb_target_group" "service" {
@@ -190,6 +203,10 @@ resource "aws_ecs_task_definition" "service" {
       name  = name
       value = value
     }]
+    secrets = [for name, secret in var.secrets : {
+      name      = name
+      valueFrom = secret.value_from
+    }]
     logConfiguration = {
       logDriver = "awslogs"
       options = {
@@ -199,6 +216,13 @@ resource "aws_ecs_task_definition" "service" {
       }
     }
   }])
+
+  lifecycle {
+    precondition {
+      condition     = length(setintersection(toset(keys(var.environment)), toset(keys(var.secrets)))) == 0
+      error_message = "Container environment and secrets must not contain the same variable name."
+    }
+  }
 }
 
 resource "aws_ecs_service" "service" {
@@ -241,5 +265,5 @@ resource "aws_ecs_service" "service" {
     }
   }
 
-  depends_on = [aws_iam_role_policy_attachment.execution, aws_lb_listener_rule.service]
+  depends_on = [aws_iam_role_policy_attachment.execution, aws_iam_role_policy.execution_secrets, aws_lb_listener_rule.service]
 }

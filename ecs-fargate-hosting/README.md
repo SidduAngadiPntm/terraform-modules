@@ -71,8 +71,16 @@ Supplied subnets must belong to `vpc_id`. The log group
 `/ecs/<service_name>` must not already be managed elsewhere.
 
 Use `task_role_arn` for application AWS permissions. The execution role is
-only for ECS to pull images and send logs. `environment` is for non-secret
+for ECS to pull images, send logs, and fetch configured secrets. `environment` is for non-secret
 values: its contents are stored in Terraform state and the task definition.
+For Secrets Manager, pass `secrets` as a map from environment variable names
+to objects containing `secret_arn` (the base ARN for IAM) and `value_from`
+(the ECS ARN, including a JSON key suffix when needed). The execution role
+receives `secretsmanager:GetSecretValue` only for those base ARNs. Do not
+pass secret values. If a secret uses a customer-managed KMS key, grant the
+execution role decrypt access separately. Private tasks need a Secrets Manager
+interface endpoint or another permitted network route. Secrets are resolved
+when tasks start; after rotation, deploy new tasks to pick up the new value.
 If a mutable image tag is reused, update the task definition or force a new ECS
 deployment separately to pick up the new image.
 
