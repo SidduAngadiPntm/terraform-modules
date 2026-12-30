@@ -23,16 +23,6 @@ variable "subnet_ids" {
   }
 }
 
-variable "client_security_group_ids" {
-  description = "Security groups of clients allowed to connect to PostgreSQL."
-  type        = set(string)
-
-  validation {
-    condition     = length(var.client_security_group_ids) > 0
-    error_message = "Provide at least one client security group ID."
-  }
-}
-
 variable "engine_version" {
   description = "Aurora PostgreSQL engine version supporting Serverless v2 in the target region."
   type        = string
