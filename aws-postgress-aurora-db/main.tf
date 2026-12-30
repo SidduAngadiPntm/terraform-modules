@@ -9,14 +9,6 @@ resource "aws_security_group" "database" {
   description = "PostgreSQL access from approved client security groups"
   vpc_id      = var.vpc_id
 
-  ingress {
-    description     = "PostgreSQL from approved clients"
-    from_port       = 5432
-    to_port         = 5432
-    protocol        = "tcp"
-    security_groups = var.client_security_group_ids
-  }
-
   tags = merge(var.tags, { Name = "${var.name}-db" })
 }
 
