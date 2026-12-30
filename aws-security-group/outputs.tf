@@ -1,9 +1,9 @@
 output "security_group_id" {
   description = "ID of the security group."
-  value       = aws_security_group.this.id
+  value       = local.security_group_id
 }
 
 output "security_group_arn" {
   description = "ARN of the security group."
-  value       = aws_security_group.this.arn
+  value       = local.security_group_arn
 }

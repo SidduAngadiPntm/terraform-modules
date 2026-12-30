@@ -1,5 +1,8 @@
 locals {
-  all_rules = concat(values(var.ingress_rules), values(var.egress_rules))
+  create_security_group = var.create_security_group == null ? var.existing_security_group_id == null : var.create_security_group
+  security_group_id     = local.create_security_group ? aws_security_group.this[0].id : data.aws_security_group.existing[0].id
+  security_group_arn    = local.create_security_group ? aws_security_group.this[0].arn : data.aws_security_group.existing[0].arn
+  all_rules             = concat(values(var.ingress_rules), values(var.egress_rules))
 
   valid_rule_shapes = alltrue([
     for rule in local.all_rules : length(rule) >= 4
@@ -86,16 +89,43 @@ resource "terraform_data" "rules_guard" {
 }
 
 resource "aws_security_group" "this" {
+  count       = local.create_security_group ? 1 : 0
   name        = var.name
   description = var.description
   vpc_id      = var.vpc_id
   tags        = var.tags
+
+  lifecycle {
+    precondition {
+      condition     = var.existing_security_group_id == null && (var.name == null ? false : trimspace(var.name) != "") && (var.vpc_id == null ? false : trimspace(var.vpc_id) != "")
+      error_message = "Creating a security group requires name and vpc_id and no existing_security_group_id."
+    }
+  }
+}
+
+moved {
+  from = aws_security_group.this
+  to   = aws_security_group.this[0]
+}
+
+data "aws_security_group" "existing" {
+  count  = local.create_security_group ? 0 : 1
+  id     = var.existing_security_group_id
+  name   = var.name
+  vpc_id = var.vpc_id
+
+  lifecycle {
+    precondition {
+      condition     = var.existing_security_group_id != null
+      error_message = "Using an existing security group requires existing_security_group_id."
+    }
+  }
 }
 
 resource "aws_vpc_security_group_ingress_rule" "this" {
   for_each = local.ingress
 
-  security_group_id            = aws_security_group.this.id
+  security_group_id            = local.security_group_id
   ip_protocol                  = each.value.protocol
   from_port                    = contains(["tcp", "udp", "icmp", "icmpv6", "1", "6", "17", "58"], each.value.protocol) ? each.value.from : null
   to_port                      = contains(["tcp", "udp", "icmp", "icmpv6", "1", "6", "17", "58"], each.value.protocol) ? each.value.to : null
@@ -109,7 +139,7 @@ resource "aws_vpc_security_group_ingress_rule" "this" {
 resource "aws_vpc_security_group_egress_rule" "this" {
   for_each = local.egress
 
-  security_group_id            = aws_security_group.this.id
+  security_group_id            = local.security_group_id
   ip_protocol                  = each.value.protocol
   from_port                    = contains(["tcp", "udp", "icmp", "icmpv6", "1", "6", "17", "58"], each.value.protocol) ? each.value.from : null
   to_port                      = contains(["tcp", "udp", "icmp", "icmpv6", "1", "6", "17", "58"], each.value.protocol) ? each.value.to : null
