@@ -13,7 +13,6 @@ module "database" {
   name                      = "mudra-dev"
   vpc_id                    = var.vpc_id
   subnet_ids                = var.private_subnet_ids
-  client_security_group_ids = [var.ecs_security_group_id]
   engine_version            = var.aurora_postgres_version
   database_name             = "django_webapp"
   master_username           = "dbadmin"
@@ -24,8 +23,9 @@ module "database" {
 ```
 
 Provide at least two private subnets in distinct Availability Zones in the
-same VPC. Ingress on TCP 5432 is limited to the specified client security
-groups; client egress, routes and network ACLs must also permit database
+same VPC. The database security group has no ingress rules by default. Configure
+an explicit TCP 5432 ingress rule for the approved client security groups
+separately; client egress, routes and network ACLs must also permit database
 connections. The DB instance is not publicly accessible.
 
 Choose an Aurora PostgreSQL engine version and ACU range supported by Aurora
