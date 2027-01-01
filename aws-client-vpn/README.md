@@ -31,6 +31,17 @@ or AWS resources until a caller applies it.
 - Each target subnet must be in the VPC, have a CIDR of `/27` or larger and
   at least 20 available addresses. Use different Availability Zones for
   multiple subnets; two provide availability-zone redundancy.
+- Run below command
+
+```cd /Users/Siddu/Documents/D_O_C_S/SourceCode/pinnatum/enterprise/easy-rsa/easyrsa3/pki
+
+aws acm import-certificate \
+  --region eu-west-2 \
+  --certificate-arn arn:aws:acm:eu-west-2:475011139296:certificate/52939d7d-2d4a-4028-8d30-d464abfa7390 \
+  --certificate fileb://issued/server.crt \
+  --private-key fileb://private/server.key \
+  --certificate-chain fileb://ca.crt
+  ```
 
 ## Example: private PostgreSQL
 
@@ -109,9 +120,11 @@ connection metadata and are retained for 30 days by default.
 2. Export the profile using the endpoint ID and correct AWS Region:
 
    ```sh
+  export YOUR_ENDPOINT_ID="cvpn-endpoint-066fc2103198a3bf2"
+
    aws ec2 export-client-vpn-client-configuration \
-     --client-vpn-endpoint-id YOUR_ENDPOINT_ID \
-     --region YOUR_REGION --output text > client.ovpn
+     --client-vpn-endpoint-id ${YOUR_ENDPOINT_ID} \
+     --region eu-west-2 --output text > client.ovpn
    chmod 600 client.ovpn
    ```
 

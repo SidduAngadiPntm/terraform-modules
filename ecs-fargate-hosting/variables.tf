@@ -50,6 +50,30 @@ variable "alb_security_group_id" {
   }
 }
 
+variable "allow_ipv6_egress" {
+  description = "Allow outbound IPv6 traffic to ::/0."
+  type        = bool
+  default     = true
+  nullable    = false
+}
+
+variable "tcp_security_group_egress" {
+  description = "Optional outbound TCP destination security group and port."
+  type = object({
+    security_group_id = string
+    port              = number
+  })
+  default = null
+
+  validation {
+    condition = var.tcp_security_group_egress == null ? true : (
+      try(trimspace(var.tcp_security_group_egress.security_group_id) != "", false) &&
+      try(var.tcp_security_group_egress.port >= 1 && var.tcp_security_group_egress.port <= 65535 && floor(var.tcp_security_group_egress.port) == var.tcp_security_group_egress.port, false)
+    )
+    error_message = "The outbound security group must be non-empty and its TCP port must be an integer from 1 to 65535."
+  }
+}
+
 variable "alb" {
   description = "Optional host-based routing through an existing ALB listener. The priority must be unique on that listener."
   type = object({

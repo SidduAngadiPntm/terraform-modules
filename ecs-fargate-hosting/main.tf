@@ -54,7 +54,18 @@ resource "aws_security_group" "service" {
     to_port          = 0
     protocol         = "-1"
     cidr_blocks      = ["10.0.0.0/8"]
-    ipv6_cidr_blocks = ["::/0"]
+    ipv6_cidr_blocks = var.allow_ipv6_egress ? ["::/0"] : []
+  }
+
+  dynamic "egress" {
+    for_each = var.tcp_security_group_egress == null ? [] : [var.tcp_security_group_egress]
+
+    content {
+      from_port       = egress.value.port
+      to_port         = egress.value.port
+      protocol        = "tcp"
+      security_groups = [egress.value.security_group_id]
+    }
   }
 
   egress {

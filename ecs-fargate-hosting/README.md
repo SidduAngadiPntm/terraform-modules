@@ -65,6 +65,11 @@ and to `::/0` over IPv6. Routes and endpoint policies must also permit that
 traffic. The provider identity needs `ec2:DescribeVpcs` and
 `ec2:DescribePrefixLists` permissions.
 
+Set `allow_ipv6_egress = false` to remove the unrestricted IPv6 rule. To add
+outbound TCP access to a security group, set `tcp_security_group_egress` to an
+object with `security_group_id` and `port`. This is an additional rule; it
+does not restrict the existing IPv4 egress.
+
 This module does not create a load balancer, networking, an ECR repository, or
 an ECS cluster. It adds a rule to the existing listener, not a new listener.
 Supplied subnets must belong to `vpc_id`. The log group
